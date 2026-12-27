@@ -1,5 +1,4 @@
-﻿using AutoMapper;
-using Contracts;
+﻿using Contracts;
 using Entities.Exceptions;
 using Entities.Models;
 using Service.Contracts;
@@ -10,14 +9,10 @@ namespace Service;
 internal sealed class EmployeeService : IEmployeeService
 {
 	private readonly IRepositoryManager _repository;
-	private readonly ILoggerManager _logger;
-	private readonly IMapper _mapper;
 
-	public EmployeeService(IRepositoryManager repository, ILoggerManager logger, IMapper mapper)
+	public EmployeeService(IRepositoryManager repository)
 	{
 		_repository = repository;
-		_logger = logger;
-		_mapper = mapper;
 	}
 
 	public async Task<IEnumerable<EmployeeDto>> GetEmployeesAsync(Guid companyId, bool trackChanges)
@@ -27,7 +22,7 @@ internal sealed class EmployeeService : IEmployeeService
 			throw new CompanyNotFoundException(companyId);
 
 		var employeesFromDb = await _repository.Employee.GetEmployeesAsync(companyId, trackChanges);
-		var employeesDto = _mapper.Map<IEnumerable<EmployeeDto>>(employeesFromDb);
+		var employeesDto = employeesFromDb.ToDtos();
 
 		return employeesDto;
 	}
@@ -42,7 +37,7 @@ internal sealed class EmployeeService : IEmployeeService
 		if (employeeDb is null)
 			throw new EmployeeNotFoundException(id);
 
-		var employee = _mapper.Map<EmployeeDto>(employeeDb);
+		var employee = employeeDb.ToDto();
 		return employee;
 	}
 
@@ -53,12 +48,12 @@ internal sealed class EmployeeService : IEmployeeService
 		if (company is null)
 			throw new CompanyNotFoundException(companyId);
 
-		var employeeEntity = _mapper.Map<Employee>(employeeForCreation);
+		var employeeEntity = employeeForCreation.ToEntity();
 
 		_repository.Employee.CreateEmployeeForCompany(companyId, employeeEntity);
 		await _repository.SaveAsync();
 
-		var employeeToReturn = _mapper.Map<EmployeeDto>(employeeEntity);
+		var employeeToReturn = employeeEntity.ToDto();
 
 		return employeeToReturn;
 	}
@@ -89,7 +84,7 @@ internal sealed class EmployeeService : IEmployeeService
 		if (employeeEntity is null)
 			throw new EmployeeNotFoundException(id);
 
-		_mapper.Map(employeeForUpdate, employeeEntity);
+		employeeForUpdate.ApplyTo(employeeEntity);
 		await _repository.SaveAsync();
 	}
 
@@ -104,14 +99,14 @@ internal sealed class EmployeeService : IEmployeeService
 		if (employeeEntity is null)
 			throw new EmployeeNotFoundException(companyId);
 
-		var employeeToPatch = _mapper.Map<EmployeeForUpdateDto>(employeeEntity);
+		var employeeToPatch = employeeEntity.ToUpdateDto();
 
 		return (employeeToPatch, employeeEntity);
 	}
 
 	public async Task SaveChangesForPatchAsync(EmployeeForUpdateDto employeeToPatch, Employee employeeEntity)
 	{
-		_mapper.Map(employeeToPatch, employeeEntity);
+		employeeToPatch.ApplyTo(employeeEntity);
 		await _repository.SaveAsync();
 	}
 }

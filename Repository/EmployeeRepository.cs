@@ -4,14 +4,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Repository;
 
-internal sealed class EmployeeRepository : RepositoryBase<Employee>, IEmployeeRepository
+internal sealed class EmployeeRepository(RepositoryContext repositoryContext) : RepositoryBase<Employee>(repositoryContext), IEmployeeRepository
 {
-	public EmployeeRepository(RepositoryContext repositoryContext)
-		: base(repositoryContext)
-	{
-	}
-
-	public async Task<IEnumerable<Employee>> GetEmployeesAsync(Guid companyId, bool trackChanges) =>
+    public async Task<IEnumerable<Employee>> GetEmployeesAsync(Guid companyId, bool trackChanges) =>
 		await FindByCondition(e => e.CompanyId.Equals(companyId), trackChanges)
 		.OrderBy(e => e.Name)
 		.ToListAsync();
