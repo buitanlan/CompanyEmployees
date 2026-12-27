@@ -15,6 +15,9 @@ try
     builder.Host.UseSerilog((ctx, lc) => lc
         .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level}] {SourceContext}{NewLine}{Message:lj}{NewLine}{Exception}{NewLine}")
         .Enrich.FromLogContext()
+        // Debug output stays on the console; the file only gets Information and above.
+        .WriteTo.Async(sink => sink.File("logs/log-.txt", rollingInterval: RollingInterval.Day,
+            restrictedToMinimumLevel: Serilog.Events.LogEventLevel.Information))
         .ReadFrom.Configuration(ctx.Configuration));
 
     var app = builder

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using CompanyEmployees.IDP.Entities;
 using CompanyEmployees.IDP.Helpers;
+using CompanyEmployees.IDP.Services;
 using CompanyEmployees.IDP.ViewModels;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
@@ -21,19 +22,22 @@ public class AuthorizationController : Controller
     private readonly IOpenIddictScopeManager _scopeManager;
     private readonly SignInManager<User> _signInManager;
     private readonly UserManager<User> _userManager;
+    private readonly UserClaimsPopulator _claims;
 
     public AuthorizationController(
         IOpenIddictApplicationManager applicationManager,
         IOpenIddictAuthorizationManager authorizationManager,
         IOpenIddictScopeManager scopeManager,
         SignInManager<User> signInManager,
-        UserManager<User> userManager)
+        UserManager<User> userManager,
+        UserClaimsPopulator claims)
     {
         _applicationManager = applicationManager;
         _authorizationManager = authorizationManager;
         _scopeManager = scopeManager;
         _signInManager = signInManager;
         _userManager = userManager;
+        _claims = claims;
     }
 
     [HttpGet("~/connect/authorize")]
@@ -182,50 +186,6 @@ public class AuthorizationController : Controller
             });
     }
 
-    [HttpPost("~/connect/token"), IgnoreAntiforgeryToken, Produces("application/json")]
-    public async Task<IActionResult> Exchange()
-    {
-        var request = HttpContext.GetOpenIddictServerRequest() ??
-                      throw new InvalidOperationException("The OpenID Connect request cannot be retrieved.");
-
-        if (request.IsAuthorizationCodeGrantType() || request.IsRefreshTokenGrantType())
-        {
-            var result = await HttpContext.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
-
-            var user = await _userManager.FindByIdAsync(result.Principal!.GetClaim(Claims.Subject)!) ??
-                       throw new InvalidOperationException("The user details cannot be retrieved.");
-
-            if (!await _signInManager.CanSignInAsync(user))
-            {
-                return Forbid(
-                    authenticationSchemes: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
-                    properties: new AuthenticationProperties(new Dictionary<string, string?>
-                    {
-                        [OpenIddictServerAspNetCoreConstants.Properties.Error] = Errors.InvalidGrant,
-                        [OpenIddictServerAspNetCoreConstants.Properties.ErrorDescription] =
-                            "The user is no longer allowed to sign in."
-                    }));
-            }
-
-            var identity = new ClaimsIdentity(result.Principal!.Claims,
-                authenticationType: TokenValidationParameters.DefaultAuthenticationType,
-                nameType: Claims.Name,
-                roleType: Claims.Role);
-
-            await PopulateIdentityAsync(identity, user);
-            identity.SetDestinations(AuthorizationHelpers.GetDestinations);
-
-            return SignIn(new ClaimsPrincipal(identity), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
-        }
-
-        if (request.IsClientCredentialsGrantType())
-        {
-            throw new InvalidOperationException("The client credentials grant is not supported.");
-        }
-
-        throw new InvalidOperationException("The specified grant type is not supported.");
-    }
-
     private async Task<ClaimsPrincipal> CreatePrincipalAsync(
         User user,
         OpenIddictRequest request,
@@ -237,7 +197,7 @@ public class AuthorizationController : Controller
             nameType: Claims.Name,
             roleType: Claims.Role);
 
-        await PopulateIdentityAsync(identity, user);
+        await _claims.PopulateAsync(identity, user);
         identity.SetScopes(request.GetScopes());
         identity.SetResources(await _scopeManager.ListResourcesAsync(identity.GetScopes()).ToListAsync());
 
@@ -253,18 +213,5 @@ public class AuthorizationController : Controller
         identity.SetDestinations(AuthorizationHelpers.GetDestinations);
 
         return new ClaimsPrincipal(identity);
-    }
-
-    private async Task PopulateIdentityAsync(ClaimsIdentity identity, User user)
-    {
-        identity.SetClaim(Claims.Subject, await _userManager.GetUserIdAsync(user))
-            .SetClaim(Claims.Email, user.Email)
-            .SetClaim(Claims.Name, user.UserName)
-            .SetClaim(Claims.PreferredUsername, user.UserName)
-            .SetClaim(Claims.GivenName, user.FirstName)
-            .SetClaim(Claims.FamilyName, user.LastName)
-            .SetClaim(Claims.Address, user.Address)
-            .SetClaim("country", user.Country)
-            .SetClaims(Claims.Role, [.. await _userManager.GetRolesAsync(user)]);
     }
 }

@@ -1,4 +1,6 @@
+using CompanyEmployees.IDP.Endpoints;
 using CompanyEmployees.IDP.Entities;
+using CompanyEmployees.IDP.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -14,10 +16,11 @@ internal static class HostingExtensions
     {
         builder.Services.AddControllersWithViews();
         builder.Services.AddRazorPages();
+        builder.Services.AddScoped<UserClaimsPopulator>();
 
         var connectionString = configuration.GetConnectionString("identitySqlConnection")!;
 
-        builder.Services.AddDbContext<UserContext>(options =>
+        builder.Services.AddDbContextPool<UserContext>(options =>
         {
             options.UseNpgsql(connectionString);
             options.UseOpenIddict();
@@ -63,6 +66,7 @@ internal static class HostingExtensions
                     .RequireProofKeyForCodeExchange();
 
                 options.SetAccessTokenLifetime(TimeSpan.FromSeconds(120));
+                options.DisableAccessTokenEncryption();
 
                 options.AddDevelopmentEncryptionCertificate()
                     .AddDevelopmentSigningCertificate();
@@ -98,6 +102,7 @@ internal static class HostingExtensions
 
         app.MapControllers();
         app.MapRazorPages();
+        app.MapConnectEndpoints();
 
         return app;
     }

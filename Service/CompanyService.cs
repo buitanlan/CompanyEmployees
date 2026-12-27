@@ -1,5 +1,4 @@
-﻿using AutoMapper;
-using Contracts;
+﻿using Contracts;
 using Entities.Exceptions;
 using Entities.Models;
 using Service.Contracts;
@@ -10,21 +9,17 @@ namespace Service;
 internal sealed class CompanyService : ICompanyService
 {
 	private readonly IRepositoryManager _repository;
-	private readonly ILoggerManager _logger;
-	private readonly IMapper _mapper;
 
-	public CompanyService(IRepositoryManager repository, ILoggerManager logger, IMapper mapper)
+	public CompanyService(IRepositoryManager repository)
 	{
 		_repository = repository;
-		_logger = logger;
-		_mapper = mapper;
 	}
 
 	public async Task<IEnumerable<CompanyDto>> GetAllCompaniesAsync(bool trackChanges)
 	{
 		var companies = await _repository.Company.GetAllCompaniesAsync(trackChanges);
 
-		var companiesDto = _mapper.Map<IEnumerable<CompanyDto>>(companies);
+		var companiesDto = companies.ToDtos();
 
 		return companiesDto;
 	}
@@ -35,18 +30,18 @@ internal sealed class CompanyService : ICompanyService
 		if (company is null)
 			throw new CompanyNotFoundException(id);
 
-		var companyDto = _mapper.Map<CompanyDto>(company);
+		var companyDto = company.ToDto();
 		return companyDto;
 	}
 
 	public async Task<CompanyDto> CreateCompanyAsync(CompanyForCreationDto company)
 	{
-		var companyEntity = _mapper.Map<Company>(company);
+		var companyEntity = company.ToEntity();
 
 		_repository.Company.CreateCompany(companyEntity);
 		await _repository.SaveAsync();
 
-		var companyToReturn = _mapper.Map<CompanyDto>(companyEntity);
+		var companyToReturn = companyEntity.ToDto();
 
 		return companyToReturn;
 	}
@@ -60,7 +55,7 @@ internal sealed class CompanyService : ICompanyService
 		if (ids.Count() != companyEntities.Count())
 			throw new CollectionByIdsBadRequestException();
 
-		var companiesToReturn = _mapper.Map<IEnumerable<CompanyDto>>(companyEntities);
+		var companiesToReturn = companyEntities.ToDtos();
 
 		return companiesToReturn;
 	}
@@ -71,7 +66,7 @@ internal sealed class CompanyService : ICompanyService
 		if (companyCollection is null)
 			throw new CompanyCollectionBadRequest();
 
-		var companyEntities = _mapper.Map<IEnumerable<Company>>(companyCollection);
+		var companyEntities = companyCollection.Select(c => c.ToEntity()).ToList();
 		foreach (var company in companyEntities)
 		{
 			_repository.Company.CreateCompany(company);
@@ -79,7 +74,7 @@ internal sealed class CompanyService : ICompanyService
 
 		await _repository.SaveAsync();
 
-		var companyCollectionToReturn = _mapper.Map<IEnumerable<CompanyDto>>(companyEntities);
+		var companyCollectionToReturn = companyEntities.ToDtos();
 		var ids = string.Join(",", companyCollectionToReturn.Select(c => c.Id));
 
 		return (companies: companyCollectionToReturn, ids: ids);
@@ -102,7 +97,7 @@ internal sealed class CompanyService : ICompanyService
 		if (companyEntity is null)
 			throw new CompanyNotFoundException(companyId);
 
-		_mapper.Map(companyForUpdate, companyEntity);
+		companyForUpdate.ApplyTo(companyEntity);
 		await _repository.SaveAsync();
 	}
 }

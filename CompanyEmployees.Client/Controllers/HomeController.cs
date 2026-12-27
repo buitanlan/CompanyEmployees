@@ -3,6 +3,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using CompanyEmployees.Client.Handlers;
 using CompanyEmployees.Client.Models;
 using IdentityModel.Client;
 using Microsoft.AspNetCore.Authentication;
@@ -37,12 +38,17 @@ public class HomeController : Controller
         var accessToken = await 
             HttpContext.GetTokenAsync(OpenIdConnectParameterNames.AccessToken); 
  
-        var response = await idpClient.GetUserInfoAsync(new UserInfoRequest 
+        // This client renews an expired access token before calling the IDP.
+        var userInfoClient = _httpClientFactory.CreateClient("UserInfoClient");
+        var response = await userInfoClient.GetUserInfoAsync(new UserInfoRequest 
         { 
             Address = metaDataResponse.UserInfoEndpoint, 
             Token = accessToken 
         }); 
  
+        if (HttpContext.Items.ContainsKey(BearerTokenHandler.SessionExpiredKey))
+            return Challenge(new AuthenticationProperties { RedirectUri = "/Home/Privacy" });
+
         if (response.IsError) 
         { 
             throw new Exception("Problem while fetching data from the UserInfo endpoint", 
@@ -76,6 +82,9 @@ public class HomeController : Controller
 
             return View(companies);
         }
+
+        if (HttpContext.Items.ContainsKey(BearerTokenHandler.SessionExpiredKey))
+            return Challenge(new AuthenticationProperties { RedirectUri = "/Home/Companies" });
 
         if(response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
         {

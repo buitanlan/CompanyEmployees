@@ -34,7 +34,7 @@ public class Index(SignInManager<User> signInManager) : PageModel
 
         if (result.Succeeded)
         {
-            if (!string.IsNullOrEmpty(Input.ReturnUrl) && Input.ReturnUrl.StartsWith('/'))
+            if (Url.IsLocalUrl(Input.ReturnUrl))
                 return Redirect(Input.ReturnUrl);
 
             return Redirect("~/");

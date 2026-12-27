@@ -2,6 +2,10 @@
 <p>Would you like to logout?</p>
 
 <form method="post">
+    @foreach (var parameter in Context.Request.Query)
+    {
+        <input type="hidden" name="@parameter.Key" value="@parameter.Value" />
+    }
     @Html.AntiForgeryToken()
     <button type="submit" class="btn btn-primary">Yes</button>
 </form>

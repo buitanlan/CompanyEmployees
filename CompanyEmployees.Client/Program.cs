@@ -8,8 +8,17 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Net.Http.Headers;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddSerilog((services, logger) => logger
+    .ReadFrom.Configuration(builder.Configuration)
+    .ReadFrom.Services(services)
+    .Enrich.FromLogContext()
+    .WriteTo.Console()
+    // Async so that requests never wait for the disk.
+    .WriteTo.Async(sink => sink.File("logs/log-.txt", rollingInterval: RollingInterval.Day)));
 
 builder.Services.AddAuthorization(authOpt =>
 {
@@ -36,6 +45,9 @@ builder.Services.AddHttpClient("IDPClient", client =>
     client.DefaultRequestHeaders.Clear(); 
     client.DefaultRequestHeaders.Add(HeaderNames.Accept, "application/json"); 
 }); 
+
+builder.Services.AddHttpClient("UserInfoClient")
+    .AddHttpMessageHandler<BearerTokenHandler>();
 
 JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
 builder.Services.AddAuthentication(opt => 
@@ -77,6 +89,7 @@ builder.Services.AddTransient<BearerTokenHandler>();
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
+app.UseSerilogRequestLogging();
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");

@@ -8,6 +8,8 @@ namespace CompanyEmployees.Client.Handlers;
 
 public class BearerTokenHandler(IHttpContextAccessor httpContextAccessor, IHttpClientFactory httpClientFactory) : DelegatingHandler
 {
+    public const string SessionExpiredKey = "SessionExpired";
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
@@ -31,6 +33,14 @@ public class BearerTokenHandler(IHttpContextAccessor httpContextAccessor, IHttpC
         }
 
         var refreshResponse = await GetRefreshTokenFromIDP();
+        if (refreshResponse is null || refreshResponse.IsError)
+        {
+            // The session can no longer be renewed, so drop it instead of storing empty tokens.
+            await httpContextAccessor.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            httpContextAccessor.HttpContext.Items[SessionExpiredKey] = true;
+            return null;
+        }
+
         var updatedToken = GetUpdateTokens(refreshResponse);
 
         var currentAuthenticationResult = await httpContextAccessor.HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -44,6 +54,9 @@ public class BearerTokenHandler(IHttpContextAccessor httpContextAccessor, IHttpC
         var  idpClient = httpClientFactory.CreateClient(("IDPClient"));
         var metaDataResponse = await idpClient.GetDiscoveryDocumentAsync();
         var refreshToken = await httpContextAccessor.HttpContext.GetTokenAsync(OpenIdConnectParameterNames.RefreshToken);
+        if (string.IsNullOrEmpty(refreshToken))
+            return null;
+
         var tokenResponse = await idpClient.RequestRefreshTokenAsync(new RefreshTokenRequest
         {
             Address = metaDataResponse.TokenEndpoint,

@@ -1,51 +1,46 @@
 using CompanyEmployees.Extensions;
-using Contracts;
+using CompanyEmployees.Presentation.Endpoints;
 using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Formatters;
-using Microsoft.Extensions.Options;
-using NLog;
+using Serilog;
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateSlimBuilder(args);
+// The slim builder leaves HTTPS and IIS support out.
+builder.WebHost.UseKestrelHttpsConfiguration().UseIISIntegration();
 
-LogManager.LoadConfiguration(string.Concat(Directory.GetCurrentDirectory(), "/nlog.config"));
+builder.Services.AddSerilog((services, logger) => logger
+	.ReadFrom.Configuration(builder.Configuration)
+	.ReadFrom.Services(services)
+	.Enrich.FromLogContext()
+	.WriteTo.Console()
+	// Async so that requests never wait for the disk.
+	.WriteTo.Async(sink => sink.File("logs/log-.txt", rollingInterval: RollingInterval.Day)));
 
 builder.Services.ConfigureCors();
-builder.Services.ConfigureIISIntegration();
-builder.Services.ConfigureLoggerService();
 builder.Services.ConfigureRepositoryManager();
 builder.Services.ConfigureServiceManager();
 builder.Services.ConfigureSqlContext(builder.Configuration);
-builder.Services.AddAutoMapper(typeof(Program));
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-builder.Services.Configure<ApiBehaviorOptions>(options =>
-{
-	options.SuppressModelStateInvalidFilter = true;
-});
+builder.Services.ConfigureHttpJsonOptions(options =>
+	options.SerializerOptions.TypeInfoResolverChain.Insert(0, ApiJsonContext.Default));
 
-builder.Services.AddControllers(config => {
-	config.RespectBrowserAcceptHeader = true;
-	config.ReturnHttpNotAcceptable = true;
-	config.InputFormatters.Insert(0, GetJsonPatchInputFormatter());
-}).AddXmlDataContractSerializerFormatters()
-  .AddCustomCSVFormatter()
-  .AddApplicationPart(typeof(CompanyEmployees.Presentation.AssemblyReference).Assembly);
 builder.Services.AddAuthentication("Bearer")
-.AddJwtBearer("Bearer", options =>
+	.AddJwtBearer("Bearer", options =>
 	{
 		options.Authority = "https://localhost:5005";
 		options.Audience = "companyemployeeapi";
 	});
+builder.Services.AddAuthorization();
+
 var app = builder.Build();
 
-var logger = app.Services.GetRequiredService<ILoggerManager>();
-app.ConfigureExceptionHandler(logger);
+app.UseSerilogRequestLogging();
+app.UseExceptionHandler(_ => { });
 
 if (app.Environment.IsProduction())
 	app.UseHsts();
 
 app.UseHttpsRedirection();
-app.UseStaticFiles();
 app.UseForwardedHeaders(new ForwardedHeadersOptions
 {
 	ForwardedHeaders = ForwardedHeaders.All
@@ -54,15 +49,9 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
 app.UseCors("CorsPolicy");
 
 app.UseAuthentication();
-
 app.UseAuthorization();
 
-app.MapControllers();
+app.MapCompanyEndpoints();
+app.MapEmployeeEndpoints();
 
 app.Run();
-
-NewtonsoftJsonPatchInputFormatter GetJsonPatchInputFormatter() =>
-	new ServiceCollection().AddLogging().AddMvc().AddNewtonsoftJson()
-	.Services.BuildServiceProvider()
-	.GetRequiredService<IOptions<MvcOptions>>().Value.InputFormatters
-	.OfType<NewtonsoftJsonPatchInputFormatter>().First();

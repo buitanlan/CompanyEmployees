@@ -19,31 +19,25 @@ public static class SeedUserData
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
         var user = await userManager.FindByNameAsync(email);
 
-        user ??= new User
+        if (user is null)
         {
-            UserName = email,
-            Email = email,
-            FirstName = name,
-            LastName = lastName,
-            Address = address,
-            Country = country,
-            Id = id
-        };
+            user = new User
+            {
+                UserName = email,
+                Email = email,
+                FirstName = name,
+                LastName = lastName,
+                Address = address,
+                Country = country,
+                Id = id
+            };
 
-        var result = await userManager.CreateAsync(user, password);
-        if (result.Succeeded || result.Errors.All(e => e.Code == "DuplicateUserName"))
-        {
-            user = await userManager.FindByNameAsync(email) ?? user;
-        }
-        else
-        {
-            CheckResult(result);
+            CheckResult(await userManager.CreateAsync(user, password));
         }
 
         if (!await userManager.IsInRoleAsync(user, role))
         {
-            result = await userManager.AddToRoleAsync(user, role);
-            CheckResult(result);
+            CheckResult(await userManager.AddToRoleAsync(user, role));
         }
 
         var existingClaims = await userManager.GetClaimsAsync(user);
@@ -58,8 +52,7 @@ public static class SeedUserData
 
         foreach (var claim in desiredClaims.Where(c => !existingClaims.Any(e => e.Type == c.Type && e.Value == c.Value)))
         {
-            result = await userManager.AddClaimAsync(user, claim);
-            CheckResult(result);
+            CheckResult(await userManager.AddClaimAsync(user, claim));
         }
     }
 
